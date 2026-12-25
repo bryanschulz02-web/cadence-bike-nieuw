@@ -6,7 +6,7 @@
 
 :root {
   color-scheme: dark;
-  /* Staan de fontbestanden er niet bij (online), dan gebruikt de app de fonts die op je Mac staan. */
+  /* Laden de fontbestanden niet, dan gebruikt de app de fonts die op het apparaat staan. */
   --font-text: "App Text", "Proxima Nova", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-numbers: "App Numbers", "DINPro-Bold", "DINPro", "Helvetica Neue", Helvetica, Arial, sans-serif;
 
