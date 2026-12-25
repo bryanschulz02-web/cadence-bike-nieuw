@@ -122,8 +122,11 @@ input[type=range] { width: 100%; margin: 12px 0 0; accent-color: var(--action); 
 #rideControls .button { font-size: 16px; }
 @media (min-width: 1000px) {
   .cockpit { height: calc(100vh - 178px); min-height: 500px; grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
-  #ask:not([hidden]) ~ .cockpit { height: calc(100vh - 306px); min-height: 440px; }
-  #timeTile > .number { font-size: clamp(44px, min(54cqh, 30cqw), 150px); }
+  #ask:not([hidden]) ~ .cockpit { height: calc(100vh - 306px); min-height: 480px; }
+  .cockpit > .readout { min-height: 0; }
+  .cockpit .pulse .card-head { min-height: 14px; }
+  .readout > .number { font-size: clamp(34px, min(58cqh, 30cqw), 150px); }
+  #timeTile > .number { font-size: clamp(38px, min(50cqh, 30cqw), 150px); }
   .cockpit:has(#mTotal) > .readout:has(#mTotal)[hidden] { display: none; }
   .cockpit:has(> .readout[hidden]) > .pulse { grid-row: span 2; }
 }
@@ -165,6 +168,8 @@ input[type=range] { width: 100%; margin: 12px 0 0; accent-color: var(--action); 
 .blocks polyline { fill: none; stroke: var(--text); stroke-width: 2; }
 @media (prefers-reduced-motion: reduce) { .trace .wave { animation: none; } #mainTile, #mainTile .ring .fg { transition: none; } }
 @media (max-width: 999px) { .cockpit { grid-template-columns: 1fr 1fr; } .cockpit > .main, .cockpit > .span-all, #timeTile { grid-column: 1 / -1; } .cockpit:has(> .readout[hidden]) > .pulse { grid-column: 1 / -1; } .readout { min-height: 150px; } .trace { height: 45%; width: 60%; } }
+
+@media (min-width: 1000px) and (max-height: 860px) { .cockpit > .readout { padding-block: 11px; } }
 
 /* Zwaarte 1 tot en met 10 */
 .rpe { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
