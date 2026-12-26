@@ -7,7 +7,7 @@ const BikeCharts = (() => {
   /* ---- Toerenteller ----
      Een ring van streepjes rond een levende bol. De streepjes tussen je doel en je waarde lichten op, dus hoe korter die boog, hoe beter.
      De bol is rustig en rond op je doel en wordt onrustiger naarmate je er verder vanaf zit.
-     dial(el, { value, min, max, from, to, color, off, beat }): from en to zijn het doelvak, off is 0 (op doel) tot 1, beat is de hartslag waarop hij meeklopt. */
+     dial(el, { value, min, max, from, to, color, off, beat }): from en to zijn het doelvak, off is 0 (op doel) tot 1, beat is de hartslag waarop hij meeklopt, tint(v) kleurt de streepjes buiten het doelvak. */
   const dials = new Set(), colors = new Map(), probe = document.createElement("i"); let raf = 0, before = 0;
   const rgb = css => { if (!colors.has(css)) { probe.style.color = css; document.body.append(probe); colors.set(css, getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number)); probe.remove(); } return colors.get(css); };
   const ink = (c, a) => `rgba(${c.map(Math.round).join()},${a})`;
@@ -30,12 +30,12 @@ const BikeCharts = (() => {
     if (any && !calm.matches) raf = requestAnimationFrame(frame);
   }
   function paint(d, dt) {
-    const { value, min, max, from, to, color, off = 0, beat = 0 } = d.next, idle = value === null, w = d.canvas.offsetWidth, h = d.canvas.offsetHeight, k = Math.min(2, devicePixelRatio || 1);
+    const { value, min, max, from, to, color, off = 0, beat = 0, tint } = d.next, idle = value === null, w = d.canvas.offsetWidth, h = d.canvas.offsetHeight, k = Math.min(2, devicePixelRatio || 1);
     if (d.canvas.width !== Math.round(w * k)) d.canvas.width = Math.round(w * k); if (d.canvas.height !== Math.round(h * k)) d.canvas.height = Math.round(h * k);
-    const ease = 1 - Math.exp(-dt * 5), slow = 1 - Math.exp(-dt * 3), aim = clamp(idle ? min : value, min, max), want = rgb(idle ? "var(--zone-1)" : color);
+    const ease = 1 - Math.exp(-dt * 5), slow = 1 - Math.exp(-dt * 3), aim = clamp(idle ? min : value, min, max), want = rgb(idle ? "var(--rest)" : color);
     d.at = d.at === null ? min : d.at; d.at += (aim - d.at) * ease; d.off += ((idle ? 0 : clamp(off, 0, 1)) - d.off) * slow; d.lit += ((idle ? 0 : 1) - d.lit) * slow; d.color = d.color.map((c, i) => c + (want[i] - c) * slow);
     d.t += dt * (.35 + d.off * 1.5); d.phase = beat ? (d.phase + dt * beat / 60) % 1 : 0;
-    const g = d.canvas.getContext("2d"), R = w * .49, good = rgb("var(--good)"), white = [255, 255, 255], grey = rgb("var(--zone-1)");
+    const g = d.canvas.getContext("2d"), R = w * .49, good = rgb("var(--good)"), white = [255, 255, 255], grey = rgb("var(--rest)");
     g.setTransform(k, 0, 0, k, w / 2 * k, w * .5 * k); g.clearRect(-w, -w, 2 * w, 2 * w); g.lineCap = "round";
     const angle = v => -SWEEP + 2 * SWEEP * (clamp(v, min, max) - min) / (max - min), px = (a, r) => [r * Math.sin(a), -r * Math.cos(a)];
 
@@ -48,7 +48,7 @@ const BikeCharts = (() => {
     const N = 131, step = (max - min) / (N - 1), low = Math.min(d.at, mid), high = Math.max(d.at, mid);
     for (let i = 0; i < N; i++) {
       const v = min + i * step, a = angle(v), near = Math.exp(-(((v - d.at) / (step * 5)) ** 2)) * d.lit, inside = v >= from && v <= to, on = d.lit > .05 && v >= low - step / 2 && v <= high + step / 2;
-      const c = on ? d.color : inside ? good : grey, alpha = on ? (.45 + .55 * near) * d.lit + .3 * (1 - d.lit) : inside ? .6 : .55 + near * .45;
+      const c = on ? d.color : inside ? good : tint ? rgb(tint(v)) : grey, alpha = on ? (.45 + .55 * near) * d.lit + .3 * (1 - d.lit) : inside ? .6 : .55 + near * .45;
       g.strokeStyle = ink(c, alpha); g.lineWidth = w * (.0042 + .0016 * near); g.beginPath(); g.moveTo(...px(a, R * (.81 - .03 * near))); g.lineTo(...px(a, R * (.865 + .085 * near))); g.stroke();
     }
     /* Waar je nu zit */

@@ -13,12 +13,15 @@
 
   --data-1: var(--strain);        /* vermogen */
   --data-2: var(--sleep);         /* hartslag zonder zone */
-  --good: var(--zone-4);          /* op je doel */
+  --good: var(--action);          /* op je doel */
   --low: var(--sleep);            /* te licht */
+  --rest: #52626B;                /* streepjes en vlakken die niet meedoen */
   --solid: #1B2327;               /* effen kaartkleur, voor wat over iets anders heen ligt */
-  /* Zonekleuren als tekst: zone 1 en 6 zijn als vlak goed te zien, maar als letter te donker. */
-  --tone-1: var(--muted); --tone-2: var(--zone-2); --tone-3: #3FB0F2; --tone-4: var(--zone-4); --tone-5: var(--zone-5);
-  --tone-6: #FF6B80;
+  /* Zones in de kleuren die de gebruiker gewend is: grijs, blauw, groen, oranje, rood, paars. */
+  --zone-1: #8B989F; --zone-2: #2E97F2; --zone-3: #35C46B; --zone-4: #FF9A2B; --zone-5: #FF3B47; --zone-6: #A266FF;
+  /* Dezelfde kleuren als tekst, iets lichter waar dat nodig is om ze te kunnen lezen. */
+  --tone-1: var(--muted); --tone-2: #4FA9F7; --tone-3: #3FD078; --tone-4: var(--zone-4); --tone-5: #FF6670;
+  --tone-6: #B98BFF;
   --alarm-text: #FF6B80;
 }
 [hidden] { display: none !important; }
@@ -115,11 +118,12 @@ input[type=range] { width: 100%; margin: 12px 0 0; accent-color: var(--action); 
 #btnStart { min-width: 130px; }
 #rideControls .button { font-size: 16px; }
 @media (min-width: 1000px) {
-  .cockpit { height: calc(100vh - 178px); min-height: 500px; grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .cockpit { height: calc(100vh - 178px); min-height: 500px; grid-template-rows: minmax(0, 1.2fr) minmax(0, 1.25fr) minmax(0, .9fr) auto; }
   #ask:not([hidden]) ~ .cockpit { height: calc(100vh - 306px); min-height: 480px; }
   .cockpit > .readout { min-height: 0; }
   .cockpit .pulse .card-head { min-height: 14px; }
   .readout > .number { font-size: clamp(34px, min(58cqh, 30cqw), 150px); }
+  .pulse:not(.watts):has(#hrScale:not([hidden])) > .number { font-size: clamp(30px, min(46cqh, 27cqw), 150px); }
   #timeTile > .number { font-size: clamp(38px, min(50cqh, 30cqw), 150px); }
   .cockpit:has(#mTotal) > .readout:has(#mTotal)[hidden] { display: none; }
   .cockpit:has(> .readout[hidden]) > .pulse { grid-row: span 2; }
@@ -143,11 +147,21 @@ input[type=range] { width: 100%; margin: 12px 0 0; accent-color: var(--action); 
 #count { position: absolute; inset: 0; display: flex; align-items: center; gap: 24px; padding: 0 22px; background: var(--solid); box-shadow: inset 0 0 0 2px var(--action); border-radius: 10px; }
 #count .number { font-size: min(90cqh, 34cqw); line-height: 1; color: var(--action); } #count span { font-size: clamp(16px, 13cqh, 26px); line-height: 1.25; }
 .pulse { justify-content: flex-start; gap: 4px; }
-.pulse #mZone { color: var(--tone-text); }
+.pulse .card-head > .label:first-child { display: flex; align-items: center; gap: 7px; }
+.pulse #mZone { padding: 5px 10px; border-radius: 6px; background: var(--tone-text); color: var(--bg); font-size: 12px; line-height: 14px; }
+.heart { flex: none; width: 15px; height: 15px; fill: var(--rest); } .watts .heart { display: none; }
+.beating .heart { fill: var(--tone); animation: thump 1s ease-out infinite; } @keyframes thump { 0% { transform: scale(1.28); } 35%, 100% { transform: scale(1); } }
+.pulse > .number { color: var(--text); }
+.hrscale { flex: none; } .hrscale .ticks { position: relative; height: 16px; } .hrscale i { position: absolute; inset: 2px 0; -webkit-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 6px); mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 6px); }
+.hrscale i:not(.lit) { opacity: .38; } .hrscale .lit { inset: 0; transition: clip-path .4s; }
+.hrscale b { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--solid); transition: left .6s ease-out; }
+.hrscale .marks { position: relative; height: 14px; margin-top: 4px; } .hrscale .marks span { position: absolute; transform: translateX(-50%); font: 700 12px/14px var(--font-numbers); color: var(--muted); }
+@container (max-height: 96px) { .hrscale .marks { display: none; } .hrscale .ticks { height: 11px; } }
 .pulse > .number { margin: auto 0; }
 .pulse > .button { position: absolute; right: 16px; bottom: 16px; }
-.trace { position: absolute; right: 0; bottom: 0; width: 46%; height: 72%; overflow: visible; color: var(--tone); }
-.trace.power { --tone: var(--data-1); }
+.trace { position: absolute; right: 0; bottom: 52px; width: 50%; height: calc(100% - 104px); overflow: visible; color: var(--tone); }
+.watts .trace { width: 44%; } .watts .trace, .pulse:has(#hrScale[hidden]) .trace { bottom: 0; height: 72%; } .trace.power { --tone: var(--data-1); }
+.trace.zoned .line { stroke: url(#traceZones); } .trace .edges { stroke: var(--rest); stroke-width: 1; stroke-dasharray: 2 4; }
 .trace .line { fill: none; stroke: var(--tone); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .trace .fill { fill: url(#traceFill); }
 .trace .dot { fill: var(--tone); stroke: var(--solid); stroke-width: 2; }
 .trace .wave { fill: var(--tone); opacity: 0; transform-box: fill-box; transform-origin: center; animation: beat 1s ease-out infinite; }
@@ -155,8 +169,8 @@ input[type=range] { width: 100%; margin: 12px 0 0; accent-color: var(--action); 
 #chartTile .strip { margin-bottom: 12px; } #chartTile.free .strip { margin: 0; }
 .strip .number { font-size: 22px; }
 .blocks polyline { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; } .blocks .here { stroke: var(--text); stroke-width: 2; stroke-dasharray: 3 4; }
-@media (prefers-reduced-motion: reduce) { .trace .wave { animation: none; } #mainTile { transition: none; } }
-@media (max-width: 999px) { .cockpit { grid-template-columns: 1fr 1fr; } .cockpit > .main, .cockpit > .span-all, #timeTile { grid-column: 1 / -1; } .cockpit:has(> .readout[hidden]) > .pulse { grid-column: 1 / -1; } .readout { min-height: 150px; } .trace { height: 45%; width: 60%; } }
+@media (prefers-reduced-motion: reduce) { .trace .wave, .beating .heart { animation: none; } #mainTile { transition: none; } }
+@media (max-width: 999px) { .cockpit { grid-template-columns: 1fr 1fr; } .cockpit > .main, .cockpit > .span-all, #timeTile { grid-column: 1 / -1; } .cockpit:has(> .readout[hidden]) > .pulse { grid-column: 1 / -1; } .readout { min-height: 150px; } .cockpit > .pulse, .cockpit > .readout:has(#mTotal) { grid-column: 1 / -1; } .cockpit > .readout:has(#mTotal) { min-height: 112px; } .cockpit > .pulse { min-height: 176px; } .pulse > .number { font-size: min(64px, 19cqw); } .trace { width: 46%; } }
 
 @media (min-width: 1000px) and (max-height: 860px) { .cockpit > .readout { padding-block: 11px; } }
 

@@ -93,8 +93,9 @@
     </section>
     <section class="card readout" id="timeTile"><div class="card-head"><span class="label" id="lLeft">Blok nog</span><span class="controls" id="longer" hidden><button class="button small" data-more="60">+1 min</button><button class="button small" data-more="300">+5 min</button></span></div><span class="number" id="mLeft">–</span><span class="muted">Hierna: <span id="mNext">–</span></span>
       <div id="count" hidden><b class="number" id="cNum"></b><span id="cNext"></span></div></section>
-    <section class="card readout pulse"><div class="card-head"><span class="label" id="lThird">Hartslag</span><span class="label" id="mZone" hidden></span></div><span class="number"><span id="mHeart">–</span> <small id="mUnit">bpm</small></span><button class="button small" id="btnHr" hidden>Verbinden</button>
-      <svg class="trace" id="spark" aria-hidden="true"><defs><linearGradient id="traceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path class="fill"/><path class="line"/><circle class="wave" r="9"/><circle class="dot" r="5"/></svg></section>
+    <section class="card readout pulse"><div class="card-head"><span class="label"><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.4 2 12 2 8.2 2 5.200 4.300 3 7.100 3c2 0 3.800 1.100 4.900 2.900C13.100 4.100 14.900 3 16.900 3 19.700 3 22 5.200 22 8.200c0 3.800-3 7.200-10 12.800z"/></svg><span id="lThird">Hartslag</span></span><span class="label" id="mZone" hidden></span></div><span class="number"><span id="mHeart">–</span> <small id="mUnit">bpm</small></span><button class="button small" id="btnHr" hidden>Verbinden</button>
+      <svg class="trace" id="spark" aria-hidden="true"><defs><linearGradient id="traceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><linearGradient id="traceZones" gradientUnits="userSpaceOnUse" x1="0" x2="0"></linearGradient><path class="edges"/><path class="fill"/><path class="line"/><circle class="wave" r="9"/><circle class="dot" r="5"/></svg>
+      <div class="hrscale" id="hrScale" aria-hidden="true" hidden><div class="ticks"><i></i><i class="lit"></i><b></b></div><div class="marks"></div></div></section>
     <section class="card readout"><span class="label">Totaal nog</span><span class="number" id="mTotal">–</span><span class="progress" id="mDone" style="--color: var(--data-1)"></span></section>
     <section class="card span-all" id="chartTile">
       <div class="strip"><span><span class="muted">Gefietst</span><b class="number" id="mTime">0:00</b></span><span><span class="muted">Gemiddeld</span><b class="number" id="mAvg">–</b></span><span><span class="muted">Cadans</span><b class="number" id="mCad">–</b></span><span><span class="muted">Intensiteit</span><b class="number" id="mInt"></b></span><span><span class="muted">Hartslaggrens</span><b class="number" id="mCap"></b></span><span><span class="muted">Automatisch</span><b class="number" id="mAuto"></b></span></div>
@@ -1465,6 +1466,14 @@ function steadyZone(b) {
   else if (!zoneSince) zoneSince = now;
   return zoneShown;
 }
+/* Schaal onder je hartslag: alle zones, met je eigen zone verlicht en een streep waar je nu zit. */
+let scaleKey = "";
+function drawScale(beats, zone) {
+  const L = hrLimits(), box = $("hrScale"), on = !!L && !!beats, key = [on, beats, zone, L].join(); if (key === scaleKey) return; scaleKey = key; box.hidden = !on; if (!on) return;
+  const lo = L[0] - 30, hi = L[3] + 20, at = b => clamp((b - lo) / (hi - lo) * 100, 0, 100), e = [0, ...L.map(q => at(q + .5)), 100], paint = `linear-gradient(90deg, ${[1, 2, 3, 4, 5].map(n => `var(--zone-${n}) ${e[n - 1].toFixed(1)}% ${e[n].toFixed(1)}%`).join(", ")})`;
+  const [all, lit] = box.querySelectorAll("i"); all.style.background = lit.style.background = paint; lit.style.clipPath = `inset(0 ${(100 - e[zone || 1]).toFixed(1)}% 0 ${e[(zone || 1) - 1].toFixed(1)}%)`;
+  box.querySelector("b").style.left = at(beats) + "%"; box.querySelector(".marks").innerHTML = L.map((q, i) => `<span style="left:${e[i + 1].toFixed(1)}%">${q + 1}</span>`).join("");
+}
 const TRACE = 240, trace = []; let traceKey = "";
 function drawTrace(power) {
   const now = performance.now() / 1000, pick = power ? 2 : 1, svg = $("spark");
@@ -1475,15 +1484,18 @@ function drawTrace(power) {
   const step = power ? 6 : 4, buckets = new Map(); let from = trace.length - 1; while (from > 0 && trace[from - 1][pick]) from--;
   for (const q of trace.slice(from)) { const b = Math.floor(q[0] / step); (buckets.get(b) || buckets.set(b, []).get(b)).push(q); }
   const pts = [...buckets.values()].map(a => [a.reduce((s, q) => s + q[0], 0) / a.length, a.reduce((s, q) => s + q[pick], 0) / a.length]); pts[pts.length - 1][0] = last[0];
-  const v = pts.map(p => p[1]), mid = (Math.max(...v) + Math.min(...v)) / 2, span = Math.max(power ? 80 : 24, (Math.max(...v) - Math.min(...v)) * 1.15), right = W - 26, first = pts[0][0], scale = Math.max(60, last[0] - first);
-  const P = pts.map(p => [right - (last[0] - p[0]) / scale * right, 13 + (1 - (p[1] - mid + span / 2) / span) * (H - 13 - Math.min(22, H * .3))]);
+  const v = pts.map(p => p[1]), mid = (Math.max(...v) + Math.min(...v)) / 2, span = Math.max(power ? 80 : 24, (Math.max(...v) - Math.min(...v)) * 1.15), right = W - 26, first = pts[0][0], scale = Math.max(20, last[0] - first), y = q => 13 + (1 - (q - mid + span / 2) / span) * (H - 13 - Math.min(22, H * .3));
+  const P = pts.map(p => [right - (last[0] - p[0]) / scale * right, y(p[1])]);
+  /* Hartslag: de lijn krijgt de kleur van de zone op die hoogte, met een stippellijn waar een zone begint. */
+  const L = power ? null : hrLimits(), zones = svg.querySelector("#traceZones"); svg.classList.toggle("zoned", !!L); svg.querySelector(".edges").setAttribute("d", L ? L.map(q => y(q + .5)).filter(q => q > 6 && q < H - 6).map(q => `M0,${q.toFixed(1)}H${right.toFixed(1)}`).join("") : "");
+  if (L) { zones.setAttribute("y1", H); zones.setAttribute("y2", 0); const at = q => clamp(1 - y(q) / H, 0, 1).toFixed(3); zones.innerHTML = [1, 2, 3, 4, 5].map(n => `<stop offset="${n === 1 ? 0 : at(L[n - 2] + .5)}" style="stop-color:var(--tone-${n})"/><stop offset="${n === 5 ? 1 : at(L[n - 1] + .5)}" style="stop-color:var(--tone-${n})"/>`).join(""); }
   let d = `M${P[0].map(x => x.toFixed(1))}`;
   for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], c = (a[0] + b[0]) / 2; d += ` C${c.toFixed(1)},${a[1].toFixed(1)} ${c.toFixed(1)},${b[1].toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}`; }
   const end = P[P.length - 1]; svg.classList.toggle("power", power); svg.querySelector(".fill").style.opacity = clamp((last[0] - first) / 25, 0, 1).toFixed(2);
   svg.querySelector(".line").setAttribute("d", d); svg.querySelector(".fill").setAttribute("d", `${d} L${W},${end[1].toFixed(1)} L${W},${H} L${P[0][0].toFixed(1)},${H} Z`);
   for (const c of svg.querySelectorAll("circle")) { c.setAttribute("cx", end[0].toFixed(1)); c.setAttribute("cy", end[1].toFixed(1)); }
   /* Het puntje klopt mee. Alleen bijstellen bij een duidelijk ander tempo, anders hapert de animatie. */
-  const wave = svg.querySelector(".wave"), pace = Math.round(60 / (heartNow() || 60) * 20) / 20 + "s"; if (wave.style.animationDuration !== pace) wave.style.animationDuration = pace;
+  const wave = svg.querySelector(".wave"), pace = Math.round(60 / (heartNow() || 60) * 20) / 20 + "s"; if (wave.style.animationDuration !== pace) { wave.style.animationDuration = pace; svg.parentElement.querySelector(".heart").style.animationDuration = pace; }
 }
 const set = (id, t) => { const e = $(id); if (e.textContent !== String(t)) e.textContent = t; };
 function render() {
@@ -1505,7 +1517,7 @@ function render() {
   if (byHeart) {
     /* De teller loopt tot 40 slagen onder en boven het midden van je zone en klopt mee met je hart. */
     const R = $("ring"), half = (s.hrMax - s.hrMin) / 2, mid = s.hrMin + half, wide = half + 40, state = !beats ? "" : beats > s.hrMax ? "high" : beats >= s.hrMin ? "ok" : "low";
-    BikeCharts.dial(R, { value: beats || null, min: mid - wide, max: mid + wide, from: s.hrMin, to: s.hrMax, color: `var(--${{ high: "caution", low: "low" }[state] || "good"})`, off: !beats || state === "ok" ? 0 : .2 + (Math.abs(beats - mid) - half) / 25, beat: beats || 0 });
+    BikeCharts.dial(R, { value: beats || null, min: mid - wide, max: mid + wide, from: s.hrMin, to: s.hrMax, color: `var(--${{ high: "caution", low: "low" }[state] || "good"})`, tint: hrLimits() ? v => `var(--zone-${hrZone(Math.round(v))})` : undefined, off: !beats || state === "ok" ? 0 : .2 + (Math.abs(beats - mid) - half) / 25, beat: beats || 0 });
     R.className = `dial ${state}`; set("rHeart", beats ?? "–"); set("rZone", `${s.hrMin}–${s.hrMax}`);
     set("rState", { "": "geen hartslag", high: "te hoog", ok: "in je zone", low: "nog te laag" }[state]);
   }
@@ -1524,7 +1536,7 @@ function render() {
   const hz = byHeart ? 0 : steadyZone(beats), box = $("mZone").closest(".pulse");
   $("mZone").hidden = !hz; if (hz) set("mZone", `Zone ${hz}`);
   box.style.setProperty("--tone", hz ? `var(--tone-${hz})` : "var(--data-2)"); box.style.setProperty("--tone-text", `var(--tone-${hz || 1})`);
-  drawTrace(byHeart);
+  box.classList.toggle("watts", byHeart); box.classList.toggle("beating", !byHeart && !!beats); drawScale(byHeart ? 0 : beats, hz); drawTrace(byHeart);
   $("mTime").parentElement.hidden = ride.free; set("mTime", fmt(Math.floor(ride.time))); set("mAvg", ride.samples.length ? mean(ride.samples.map(x => x[1])) + " W" : "–");
   set("mCad", live.cadence === null || !powerFresh() ? "–" : Math.round(live.cadence)); set("mInt", Math.round(ride.factor * 100) + "%");
   set("btnStart", { ready: "Start", waiting: "Pauze", running: "Pauze", paused: "Verder", done: "Opnieuw" }[ride.status]);
