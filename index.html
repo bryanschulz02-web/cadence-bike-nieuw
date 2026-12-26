@@ -15,6 +15,8 @@
 </head>
 <body class="with-sidebar">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="fz1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--zone-1)"/><stop offset="1" style="stop-color:var(--zone-1);stop-opacity:.38"/></linearGradient><linearGradient id="fz2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--zone-2)"/><stop offset="1" style="stop-color:var(--zone-2);stop-opacity:.38"/></linearGradient><linearGradient id="fz3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--zone-3)"/><stop offset="1" style="stop-color:var(--zone-3);stop-opacity:.38"/></linearGradient><linearGradient id="fz4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--zone-4)"/><stop offset="1" style="stop-color:var(--zone-4);stop-opacity:.38"/></linearGradient><linearGradient id="fz5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--zone-5)"/><stop offset="1" style="stop-color:var(--zone-5);stop-opacity:.38"/></linearGradient><linearGradient id="fz6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--zone-6)"/><stop offset="1" style="stop-color:var(--zone-6);stop-opacity:.38"/></linearGradient>
+  <linearGradient id="fadePower" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--data-1);stop-opacity:.42"/><stop offset="1" style="stop-color:var(--data-1);stop-opacity:0"/></linearGradient>
   <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="9" fill="#101518" opacity=".6"/></pattern>
   <symbol id="i-bike" viewBox="0 0 24 24"><path d="M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15l4-7h5l3 7M10 8l4 7M14 8V6h2"/></symbol>
   <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 19v-6M10 19V9M15 19v-8M20 19V5"/></symbol>
@@ -84,10 +86,9 @@
   <div class="card" id="ask" hidden><div class="card-head"><h2 class="card-title">Hoe zwaar was dat?</h2><span class="muted">1 is heel licht, 10 is alles gegeven. Je kunt ook een cijfertoets gebruiken (0 = 10).</span></div><div class="rpe" id="askScale"></div></div>
   <div class="cockpit">
     <section class="card main" id="mainTile">
-      <div id="gauge" class="gauge"></div>
-      <div id="ring" class="ring" role="img" aria-label="Hartslag ten opzichte van je zone" hidden>
-        <svg viewBox="0 0 180 180" aria-hidden="true"><circle class="bg" cx="90" cy="90" r="78"/><circle class="fg" cx="90" cy="90" r="78" pathLength="100"/><circle class="goalzone" cx="90" cy="90" r="87" pathLength="360"/></svg>
-        <div class="content"><span class="label" id="rState"></span><span class="number" id="rHeart">–</span><span class="muted">Zone <span id="rZone"></span></span></div>
+      <div id="gauge" class="dial" role="img"><div class="middle"></div></div>
+      <div id="ring" class="dial" role="img" aria-label="Hartslag ten opzichte van je zone" hidden>
+        <div class="middle"><span class="label" id="rState"></span><span class="number" id="rHeart">–</span><span class="muted">Zone <span id="rZone"></span></span></div>
       </div>
     </section>
     <section class="card readout" id="timeTile"><div class="card-head"><span class="label" id="lLeft">Blok nog</span><span class="controls" id="longer" hidden><button class="button small" data-more="60">+1 min</button><button class="button small" data-more="300">+5 min</button></span></div><span class="number" id="mLeft">–</span><span class="muted">Hierna: <span id="mNext">–</span></span>
@@ -222,6 +223,7 @@
   <div class="controls"><button id="sLink" class="button primary">Koppelen</button><button class="button stop" id="sUnlink" hidden>Ontkoppelen</button><button id="sClose" class="button quiet" autofocus>Sluiten</button></div>
 </dialog>
 <script src="charts.js"></script>
+<script src="bike-charts.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -353,19 +355,23 @@ function segments(w, refs) {
 }
 const length = segs => segs.length ? segs[segs.length - 1].end : 0;
 const zoneColor = w => { const r = w / settings.ftp; return `var(--zone-${r <= .55 ? 1 : r <= .75 ? 2 : r <= .9 ? 3 : r <= 1.05 ? 4 : r <= 1.2 ? 5 : 6})`; };
+const zoneFill = w => zoneColor(w).replace(/var\(--zone-(\d)\)/, "url(#fz$1)");
 const CH = 170;
 function chartScale(segs) { return Math.max(150, settings.ftp * 1.1, ...segs.flatMap(s => [s.a, s.b])) * 1.12; }
-/* Workout in blokken met Charts.blocks. `now` en `samples` alleen tijdens de rit: waar je bent en wat je echt trapte. */
+/* Workout in blokken. `now` en `samples` alleen tijdens de rit: waar je bent en wat je echt trapte. */
+let blockIds = 0;
 function drawBlocks(el, segs, { label = "Workout", height = 64, now, samples } = {}) {
   if (!segs.length) { el.innerHTML = ""; return; }
-  const top = chartScale(segs), total = length(segs); el.classList.add("blocks");
-  Charts.blocks(el, { label, height, max: top, now, items: segs.map(s => ({ seconds: s.end - s.start, from: s.a, to: s.b, color: zoneColor((s.a + s.b) / 2) })) });
-  /* Hartslagblokken zijn gearceerd, zodat je ze van gewone blokken onderscheidt. */
-  const svg = el.firstChild, shapes = [...svg.querySelectorAll('path[style^="fill"]')];
-  shapes.forEach((p, i) => { if (!segs[i % segs.length].heart) return; const q = p.cloneNode(); q.removeAttribute("style"); q.setAttribute("fill", "url(#hatch)"); p.after(q); });
-  if (!samples?.length) return;
-  const step = Math.max(1, Math.floor(total / 900)), line = document.createElementNS("http://www.w3.org/2000/svg", "polyline"); line.setAttribute("vector-effect", "non-scaling-stroke");
-  line.setAttribute("points", samples.filter((_, i) => i % step === 0).map(q => `${(q[5] / total * 310).toFixed(1)},${(height - clamp(q[1] / top, 0, 1) * (height - 4)).toFixed(1)}`).join(" ")); svg.append(line);
+  const top = chartScale(segs), total = length(segs), pw = el.clientWidth || 300, X = v => v / total * 1000, Y = w => height - clamp(w / top, 0, 1) * (height - 4), id = `done${++blockIds}`; el.classList.add("blocks");
+  const shapes = segs.map(s => {
+    const x1 = X(s.start), full = X(s.end) - x1, x2 = x1 + full - Math.min(2.5 / pw * 1000, full * .2), ya = Y(s.a), yb = Y(s.b), rx = Math.min(3 / pw * 1000, (x2 - x1) / 2), ry = Math.min(3, height - Math.max(ya, yb)), tilt = (yb - ya) * rx / (x2 - x1 || 1), f = v => v.toFixed(1);
+    const d = `M${f(x1)} ${height}V${f(ya + ry)}Q${f(x1)} ${f(ya)} ${f(x1 + rx)} ${f(ya + tilt)}L${f(x2 - rx)} ${f(yb - tilt)}Q${f(x2)} ${f(yb)} ${f(x2)} ${f(yb + ry)}V${height}Z`;
+    /* Hartslagblokken zijn gearceerd, zodat je ze van gewone blokken onderscheidt. */
+    return `<path d="${d}" style="fill:${zoneFill((s.a + s.b) / 2)}"/>` + (s.heart ? `<path d="${d}" fill="url(#hatch)"/>` : "");
+  }).join("");
+  const px = X(clamp(now ?? 0, 0, total)).toFixed(1), step = Math.max(1, Math.floor(total / 900));
+  const line = samples?.length ? `<polyline vector-effect="non-scaling-stroke" points="${samples.filter((_, i) => i % step === 0).map(q => `${X(q[5]).toFixed(1)},${Y(q[1]).toFixed(1)}`).join(" ")}"/>` : "";
+  el.innerHTML = `<svg class="chart" role="img" aria-label="${esc(label)}" viewBox="0 0 1000 ${height}" preserveAspectRatio="none" fill="none" style="height:${height}px">${now === undefined ? shapes : `<clipPath id="${id}"><rect width="${px}" height="${height}"/></clipPath><g opacity=".32">${shapes}</g><g clip-path="url(#${id})">${shapes}</g>${line}<path class="here" d="M${px} 0V${height}" vector-effect="non-scaling-stroke"/>`}</svg>`;
 }
 /* De bouwer houdt een eigen grafiek: hierin sleep je de blokken. */
 function drawChart(svg, segs, view = {}) {
@@ -379,7 +385,7 @@ function drawChart(svg, segs, view = {}) {
     const tilt = (yb - ya) * rx / (x2 - x1);
     const d = `M${x1},${CH - ry} V${ya + ry} Q${x1},${ya} ${x1 + rx},${ya + tilt} L${x2 - rx},${yb - tilt} Q${x2},${yb} ${x2},${yb + ry} V${CH - ry} Q${x2},${CH} ${x2 - rx},${CH} H${x1 + rx} Q${x1},${CH} ${x1},${CH - ry} Z`;
     const dimmed = view.chosen === undefined || view.chosen === s.root ? 1 : .4;
-    return `<path d="${d}" style="fill:${zoneColor((s.a + s.b) / 2)}" opacity="${dimmed}"/>` + (s.heart ? `<path d="${d}" fill="url(#hatch)" opacity="${dimmed}"/>` : "")
+    return `<path d="${d}" style="fill:${zoneFill((s.a + s.b) / 2)}" opacity="${dimmed}"/>` + (s.heart ? `<path d="${d}" fill="url(#hatch)" opacity="${dimmed}"/>` : "")
       + (view.chosen !== undefined && view.chosen === s.root ? `<path d="${d}" fill="none" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/>` : "");
   }).join("") + (view.mark === undefined ? "" : `<line x1="${view.mark / total * 1000}" x2="${view.mark / total * 1000}" y1="0" y2="${CH}" stroke="var(--action)" stroke-width="5" vector-effect="non-scaling-stroke"/>`) + `<polyline fill="none" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/><line y1="0" y2="${CH}" x1="-9" x2="-9" class="now" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
 }
@@ -771,9 +777,18 @@ function plots(r) {
   const top = Math.max(100, ...pts.map(p => Math.max(p.w, p.goal))) * 1.1, lo = Math.min(...beats) - 5, hi = Math.max(...beats) + 5;
   const path = (get, y) => { let pen = false; return pts.map((p, i) => { const v = get(p); if (!v && v !== 0) { pen = false; return ""; } const c = `${pen ? "L" : "M"}${X(i)},${y(v).toFixed(1)}`; pen = true; return c; }).join(" "); };
   const Y = v => 130 - v / top * 130, H = v => 130 - (v - lo) / (hi - lo) * 130, power = path(p => p.w, Y), cur = '<line class="cur" y1="0" y2="130" x1="-9" x2="-9" stroke="#fff" vector-effect="non-scaling-stroke"/>';
-  const box = document.createElement("div");
-  box.innerHTML = `<div class="plot cell"><div class="muted"><span>Vermogen, stippellijn is je doel</span><span class="read"></span></div><svg viewBox="0 0 1000 130" preserveAspectRatio="none"><path d="${power} L1000,130 L0,130 Z" style="fill:var(--data-1)" opacity=".13"/><path d="${path(p => p.goal || null, Y)}" fill="none" stroke="#fff" stroke-dasharray="4 5" opacity=".7" vector-effect="non-scaling-stroke"/><path d="${power}" fill="none" style="stroke:var(--data-1)" stroke-width="2" vector-effect="non-scaling-stroke"/>${cur}</svg></div>`
-    + (beats.length ? `<div class="plot cell"><div class="muted"><span>Hartslag, ${Math.min(...beats)} tot ${Math.max(...beats)}</span></div><svg viewBox="0 0 1000 130" preserveAspectRatio="none"><path d="${path(p => p.h || null, H)}" fill="none" style="stroke:var(--data-2)" stroke-width="2" vector-effect="non-scaling-stroke"/>${cur}</svg></div>` : "");
+  const box = document.createElement("div"), uid = "p" + r.samples[0][0], L = hrLimits(), svg = inner => `<svg viewBox="0 0 1000 130" preserveAspectRatio="none">${inner}${cur}</svg>`;
+  /* Schaal links op ronde getallen, begin en eind onder de lijn. */
+  const axis = (a, b, y) => { const s = [10, 20, 25, 50, 100, 200, 500].find(q => (b - a) / q <= 4.5) || 1000, out = []; for (let v = Math.ceil(a / s) * s; v < b; v += s) if (v > a + (b - a) * .04) out.push(v); return out.map(v => `<span style="top:${(y(v) / 1.3).toFixed(1)}%">${v}</span>`).join(""); };
+  const frame = (title, read, scale, inner) => `<div class="plot cell"><div class="muted"><span>${title}</span>${read}</div><div class="field2">${scale}${svg(inner)}</div><div class="ends"><span>0:00</span><span>${fmt(r.samples.length)}</span></div></div>`;
+  /* Grijze band: 5% rond je doel. */
+  let band = "", run = []; const flush = () => { if (run.length > 1) band += `M${run.map(q => `${X(q[0])},${Y(q[1] * 1.05).toFixed(1)}`).join("L")}L${run.reverse().map(q => `${X(q[0])},${Y(q[1] * .95).toFixed(1)}`).join("L")}Z`; run = []; };
+  pts.forEach((p, i) => p.goal ? run.push([i, p.goal]) : flush()); flush();
+  /* De hartslaglijn krijgt de kleur van de zone op die hoogte. */
+  const tones = L ? `<linearGradient id="${uid}" gradientUnits="userSpaceOnUse" x1="0" y1="130" x2="0" y2="0">${[...L, 999].map((q, i) => { const at = v => clamp((v - lo) / (hi - lo), 0, 1).toFixed(3); return `<stop offset="${at(i ? L[i - 1] + 1 : lo)}" style="stop-color:var(--tone-${i + 1})"/><stop offset="${at(q - 1)}" style="stop-color:var(--tone-${i + 1})"/>`; }).join("")}</linearGradient>` : "";
+  const heart = path(p => p.h || null, H), stroke = L ? `url(#${uid})` : "var(--data-2)";
+  box.innerHTML = frame(`Vermogen${band ? ", stippellijn is je doel" : ""}`, '<span class="read"></span>', axis(0, top, Y), `${band ? `<path d="${band}" fill="#fff" opacity=".1"/>` : ""}<path d="${power} L1000,130 L0,130 Z" fill="url(#fadePower)"/><path d="${path(p => p.goal || null, Y)}" fill="none" stroke="#fff" stroke-dasharray="4 5" opacity=".7" vector-effect="non-scaling-stroke"/><path d="${power}" fill="none" style="stroke:var(--data-1)" stroke-width="2" vector-effect="non-scaling-stroke"/>`)
+    + (beats.length ? frame(`Hartslag, ${Math.min(...beats)} tot ${Math.max(...beats)}${L ? ", kleur is je zone" : ""}`, "", axis(lo, hi, H), `<defs>${tones}</defs><path d="${heart}" fill="none" style="stroke:${stroke}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`) : "");
   box.onpointermove = e => {
     const b = box.querySelector("svg").getBoundingClientRect(), i = clamp(Math.round((e.clientX - b.left) / b.width * (pts.length - 1)), 0, pts.length - 1), p = pts[i];
     box.querySelector(".read").textContent = `${fmt(p.i)}: ${p.w} W${p.h ? `, ${p.h} slagen` : ""}`; box.querySelectorAll(".cur").forEach(c => { c.setAttribute("x1", X(i)); c.setAttribute("x2", X(i)); });
@@ -803,6 +818,9 @@ function garminButton(r, row) {
   };
 }
 const when = t => new Date(t).toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
+const zoneRanges = L => L && [`tot ${L[0]}`, ...[1, 2, 3].map(i => `${L[i - 1] + 1}–${L[i]}`), `vanaf ${L[3] + 1}`];
+const beatZones = beats => Object.entries(beats || {}).reduce((z, [b, n]) => { const i = hrZone(Number(b)); if (i) z[i - 1] += n; return z; }, [0, 0, 0, 0, 0]);
+const usualKey = '<p class="usualkey muted"><i></i>Wat voor jou normaal is</p>';
 function numbers(r) {
   const s = r.samples, w = s.map(q => q[1]), hr = s.map(q => q[2]).filter(Boolean), cad = s.map(q => q[3]).filter(Boolean), A = analyse(r), T = track(r), km = T[T.length - 1].d / 1000, kg = r.kg || settings.coach?.kg, L = hrLimits();
   const stat = (l, v, tip) => `<div class="cell"${tip ? ` title="${tip}"` : ""}><span class="muted">${l}</span><b class="number">${String(v).replace(/ (kcal|km|W|kJ)$/, " <small>$1</small>")}</b></div>`, goal = s.filter(q => q[7]), near = goal.filter(q => Math.abs(q[1] - q[7]) <= Math.max(5, q[7] * .05)).length;
@@ -810,7 +828,7 @@ function numbers(r) {
   return `<div class="big">${stat("Verbrand", `${Math.round(burned(r))} kcal`, "Berekend uit je vermogen en gewicht")}${stat("Afstand", `${one(km)} km`, "Wat je met dit vermogen op een vlakke weg zonder wind zou rijden")}${stat("Tijd", fmt(r.time))}</div>
     ${kg ? "" : '<label class="askkg">Nu gerekend met 75 kg. Vul je gewicht in voor kloppende kcal en kilometers: <input type="number" min="30" max="250" step="0.1" class="field" data-kg aria-label="Gewicht in kilo"> kg <button type="button" class="button small" data-kgstrava>Uit Strava halen</button><span class="warn" role="alert" data-kgnote></span></label>'}
     <div class="stats">${stat("Gemiddeld", mean(w) + " W")}${stat("Gewogen", Math.round(normal(w)) + " W", "Gewogen vermogen: pieken tellen zwaarder mee")}${stat("Hoogste 5 s", hardest(w, Math.min(5, w.length)) + " W")}${kg ? stat("Per kilo", two(mean(w) / kg) + " W") : ""}${hr.length ? stat("Hartslag", mean(hr)) + stat("Max. hartslag", Math.max(...hr)) : ""}${stat("Km per uur", one(km / s.length * 3600), "Gemiddeld, berekend uit je vermogen")}${cad.length ? stat("Cadans", mean(cad), "De cadans van je trainer kan afwijken") : ""}${r.segs?.length && goal.length ? stat("Op doel", pctOf(near, goal.length), "Deel van de tijd binnen 5% van je doelwattage") : ""}${stat("Belasting", A.load, "100 is een uur op je FTP")}${stat("Arbeid", Math.round(w.reduce((a, b) => a + b, 0) / 1000) + " kJ", "Wat je op de pedalen hebt geleverd")}</div>
-    ${L && hr.length ? `<h3 class="label kop">Tijd per hartslagzone</h3><div class="hrbar">${z.map((n, i) => n ? `<i style="flex:${n};background:var(--zone-${i + 1})"></i>` : "").join("")}</div><div class="hrkey muted">${z.map((n, i) => n ? `<span><i class="swatch" style="background:var(--zone-${i + 1})"></i>Zone ${i + 1}<b class="number">${fmt(n)}</b></span>` : "").join("")}</div>` : ""}`;
+    ${L && hr.length ? `<h3 class="label kop">Tijd per hartslagzone</h3><div class="hrkey" data-zones="${z.join()}">${BikeCharts.zones({ secs: z, ranges: zoneRanges(L), format: fmt })}</div>` : ""}`;
 }
 async function showDetail(r, box, { demo: isDemo, after, before }) {
   box.innerHTML = `${isDemo ? `<h2 class="screen-title">Klaar: ${esc(r.name)}</h2>` : `<div class="muted">${after ? "Klaar! Je kunt je rit een naam geven" : "Naam van je rit"}</div><input class="ridename" maxlength="60" aria-label="Naam van je rit" value="${esc(r.name)}">`}${after ? "" : `<div class="muted" style="margin-top:6px">${new Date(r.samples[0][0]).toLocaleString("nl-NL", { dateStyle: "full", timeStyle: "short" })}</div>`}
@@ -820,6 +838,8 @@ async function showDetail(r, box, { demo: isDemo, after, before }) {
     <h3 class="label kop">Hoe ging het met je? <span class="muted">1 is slecht, 5 is goed</span></h3><div class="checkin">${FEEL.map(([k, l]) => `<div><span>${l}</span><div class="segment score" data-feel="${k}">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" title="${FEELS[n]}" aria-label="${l}: ${FEELS[n]}">${n}</button>`).join("")}</div></div>`).join("")}<label class="block-label">Opmerking voor je coach<textarea class="field" rows="2" maxlength="1000" placeholder="Bijvoorbeeld: zware benen van gisteren, laatste blok ging moeizaam">${esc(r.notes || "")}</textarea></label></div>`;
   if (r.samples.length > 1) box.querySelector(".plots").append(plots(r));
   if (!isDemo) rides.list().then(all => {
+    const key = box.querySelector(".hrkey"), usual = key && BikeCharts.usual(all.filter(m => m.id < r.samples[0][0]).slice(0, 30).map(m => beatZones(m.beats)), 5);
+    if (usual) key.innerHTML = BikeCharts.zones({ secs: key.dataset.zones.split(",").map(Number), ranges: zoneRanges(hrLimits()), usual, format: fmt }) + usualKey;
     const mine = analyse(r).best, old = all.filter(m => m.id < r.samples[0][0] && m.best), won = SPANS.filter(([n]) => mine[n] && old.some(m => m.best[n]) && old.every(m => (m.best[n] || 0) < mine[n]));
     if (won.length) box.querySelector(".stats")?.insertAdjacentHTML("afterend", `<p class="newrec">${after ? "Nieuw record" : "Record op dat moment"}: ${won.map(([n, l]) => `${l} ${mine[n]} W`).join(", ")}</p>`);
   }).catch(() => {});
@@ -1077,19 +1097,31 @@ function renderToday(all) {
 async function renderProg() {
   const all = await rides.list(), f = form(all), now = new Date(), fresh = f.fit - f.tired, week0 = monday(now);
   const weeks = Array.from({ length: 8 }, (_, i) => { const from = plusDays(week0, (i - 7) * 7), to = plusDays(from, 7); return { from, load: all.filter(m => m.id >= from && m.id < to).reduce((s, m) => s + (m.load || 0), 0) }; });
-  const byHr = !!settings.progHr, limits = hrLimits(), top = Math.max(1, ...weeks.map(w => w.load)), month = all.filter(m => now - m.id < 28 * DAY && m.zones), z = byHr ? [1, 2, 3, 4, 5].map(i => month.reduce((s, m) => s + Object.entries(m.beats || {}).reduce((q, [b, n]) => q + (hrZone(Number(b)) === i ? n : 0), 0), 0)) : [0, 1, 2, 3, 4, 5].map(i => month.reduce((s, m) => s + m.zones[i], 0)), ztop = Math.max(1, ...z);
+  const byHr = !!settings.progHr, limits = hrLimits(), month = all.filter(m => now - m.id < 28 * DAY && m.zones), z = byHr ? [1, 2, 3, 4, 5].map(i => month.reduce((s, m) => s + Object.entries(m.beats || {}).reduce((q, [b, n]) => q + (hrZone(Number(b)) === i ? n : 0), 0), 0)) : [0, 1, 2, 3, 4, 5].map(i => month.reduce((s, m) => s + m.zones[i], 0));
+  /* Normaal: de verdeling per week in de twaalf weken daarvoor. */
+  const older = new Map(); for (const m of all) if (now - m.id >= 28 * DAY && now - m.id < 112 * DAY && m.zones) { const k = dkey(monday(new Date(m.id))), q = byHr ? beatZones(m.beats) : m.zones; older.set(k, (older.get(k) || q.map(() => 0)).map((v, i) => v + q[i])); }
+  const normalZones = BikeCharts.usual([...older.values()], 4);
   const records = SPANS.map(([n, label]) => { const best = all.filter(m => m.best?.[n]).sort((x, y) => y.best[n] - x.best[n])[0]; return `<div class="cell"><span class="muted">${label}</span><b class="number">${best ? best.best[n] + " <small>W</small>" : "–"}</b><span class="muted">${best ? when(best.id) : "nog geen"}</span></div>`; }).join("");
-  $("tilesProg").innerHTML = `<section class="card"><div class="card-head"><h2 class="label">Belasting per week</h2><span class="muted">Datum is de maandag</span></div><div id="progLoad"></div></section>
+  $("tilesProg").innerHTML = `<section class="card"><div class="card-head"><h2 class="label">Belasting per week</h2><span class="muted">Datum is de maandag</span></div><div class="loadnow" aria-live="polite"><b class="number headline" id="loadNum"></b><span><span id="loadWhen"></span><span class="muted" id="loadNote"></span></span></div><div id="progLoad"></div></section>
     <section class="card"><div class="card-head"><h2 class="label">Je vorm</h2></div>${f.days >= 21 ? `<div id="progForm"></div>` : `<div style="margin:auto 0"><div class="card-title">Nog even verzamelen</div><p class="muted">Na 3 weken fietsen is dit betrouwbaar.</p></div>`}
       <div class="row" title="Gemiddelde belasting per dag over ongeveer 6 weken"><span>Conditie</span><b class="number">${Math.round(f.fit)}</b></div><div class="row" title="Gemiddelde belasting per dag over ongeveer 1 week"><span>Vermoeidheid</span><b class="number">${Math.round(f.tired)}</b></div></section>
     <section class="card"><div class="card-head"><h2 class="label">Zones</h2><div class="segment" id="progZones"><button data-v="" aria-pressed="${!byHr}">Vermogen</button><button data-v="1" aria-pressed="${byHr}">Hartslag</button></div></div><div class="muted" style="margin-bottom:auto">Tijd in de laatste 4 weken</div>${byHr && !limits ? `<div style="margin:auto 0"><label>Vul je maximale hartslag in, of neem je zones over van Strava.<input class="field" id="progMax" type="number" min="120" max="230" placeholder="bijv. 190" style="display:block; width:120px; margin-top:12px"></label></div>`
-      : z.map((s, i) => `<div class="zrow"${byHr ? ` title="Zone ${i + 1}: ${i === 0 ? `tot ${limits[0]}` : i === 4 ? `boven ${limits[3]}` : `${limits[i - 1] + 1}–${limits[i]}`}"` : ""}><span>Z${i + 1}</span><span class="progress" style="--value:${s / ztop * 100}%; --color:var(--zone-${i + 1})"></span><span class="number">${s >= 60 ? Math.floor(s / 3600) + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") : "0:00"}</span></div>`).join("")}</section>
+      : BikeCharts.zones({ secs: z, ranges: byHr ? zoneRanges(limits) : null, usual: normalZones, format: s => s >= 60 ? Math.floor(s / 3600) + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") : "0:00" }) + (normalZones ? usualKey : "")}</section>
     <section class="card span-all"><div class="card-head"><h2 class="label">Records</h2><span class="muted">Je hoogste gemiddelde vermogen</span></div><div class="recs">${records}</div></section>
     <p class="muted span-all" style="margin:0">Belasting 100 is een uur op je FTP. De app ziet alleen je fietsritten, dus tel krachttraining en andere sporten zelf mee.</p>`;
-  const high = Math.ceil(top / 50) * 50;
-  Charts.bars($("progLoad"), { label: `Belasting van de laatste acht weken, deze week ${weeks[7].load}`, guides: [high, high / 2, 0], items: weeks.map((w, i) => ({ name: `${w.from.getDate()}/${w.from.getMonth() + 1}`, to: w.load || null, value: String(w.load), color: i === 7 ? "var(--data-1)" : "color-mix(in srgb, var(--data-1) 45%, var(--solid))" })) });
-  /* De grenzen van de meter zijn die van de app: onder -10 vermoeid, boven 5 fris. */
-  if ($("progForm")) Charts.gauge($("progForm"), { label: "Je vorm", value: fresh, text: `${fresh > 0 ? "+" : fresh < 0 ? "−" : ""}${Math.abs(Math.round(fresh))}`, min: -40, max: 35, note: "Conditie min vermoeidheid", zones: [{ to: -10.0001, name: "Vermoeid", color: "var(--caution)" }, { to: 5, name: "In balans", color: "var(--good)" }, { to: Infinity, name: "Fris", color: "var(--low)" }] });
+  /* Gemiddelde over de hele weken sinds je eerste rit; de lopende week telt niet mee. */
+  const first = weeks.findIndex(w => w.load), whole = first < 0 ? [] : weeks.slice(first, 7), avg = whole.length > 1 ? Math.round(mean(whole.map(w => w.load))) : 0, day = d => d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
+  const tell = n => {
+    const i = n ?? 7, w = weeks[i], diff = avg ? Math.round((w.load / avg - 1) * 100) : 0; $("loadNum").textContent = w.load; $("loadWhen").textContent = i === 7 ? "Deze week tot nu toe" : `Week van ${day(w.from)}`;
+    $("loadNote").textContent = !avg ? "Na twee hele weken zie je hier je gemiddelde." : i === 7 ? `Gemiddeld ${avg} per week` : !diff ? "Gelijk aan je gemiddelde" : `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}% ${diff > 0 ? "boven" : "onder"} je gemiddelde`;
+  }; tell(null);
+  BikeCharts.bars($("progLoad"), { label: `Belasting van de laatste acht weken, deze week ${weeks[7].load}`, avg, onpick: tell, items: weeks.map(w => ({ name: `${w.from.getDate()}/${w.from.getMonth() + 1}`, title: `Week van ${day(w.from)}`, value: w.load })) });
+  /* De grenzen zijn die van de app: onder -10 vermoeid, boven 5 fris. */
+  if ($("progForm")) {
+    const word = fresh < -10 ? "Vermoeid" : fresh <= 5 ? "In balans" : "Fris", tone = v => `var(--${v < -10 ? "caution" : v <= 5 ? "good" : "low"})`, shown = `${fresh > 0 ? "+" : fresh < 0 ? "−" : ""}${Math.abs(Math.round(fresh))}`;
+    $("progForm").innerHTML = `<div class="loadnow"><b class="number headline">${shown}</b><span><span style="color:${tone(fresh)}">${word}</span><span class="muted">Conditie min vermoeidheid</span></span></div><div></div>`;
+    BikeCharts.ruler($("progForm").lastChild, { label: `Je vorm: ${shown}, ${word}`, min: -40, max: 35, value: fresh, box: [-10, 5], color: tone, spread: 14, height: () => .8, names: [[-25, "Vermoeid"], [-2.5, "In balans"], [20, "Fris"]].map(([at, text]) => ({ at, text, now: text === word })) });
+  }
 }
 
 $("tilesProg").onclick = e => { const b = e.target.closest("#progZones [data-v]"); if (b) { settings.progHr = b.dataset.v ? true : undefined; save("settings", settings); renderProg(); } };
@@ -1333,12 +1365,14 @@ async function renderHome() {
   const rode = new Set(mine.map(m => (new Date(m.id).getDay() + 6) % 7)), last = all[0], before = last && all.slice(1).find(m => m.name === last.name);
   /* Ring met zeven dagen, maandag bovenaan. */
   const ring = Array.from({ length: 7 }, (_, i) => `<circle cx="60" cy="60" r="54" pathLength="70" style="stroke:var(--${rode.has(i) ? "data-1" : "track"})" stroke-dasharray="6.6 63.4" stroke-dashoffset="${-(i * 10 + 1.7)}"/>`).join("");
-  const chip = n => { const x = new Date(last.id); x.setDate(x.getDate() + n); return `<span class="${n ? "" : "now"}">${x.toLocaleDateString("nl-NL", { weekday: "short" })}<b>${x.getDate()}</b></span>`; };
   $("tiles").innerHTML = `<section class="card"><div class="card-head"><h2 class="label">Deze week</h2></div><div class="ring weekring" role="img" aria-label="Op ${rode.size} van de 7 dagen gefietst, ${fmt(sum)}"><svg viewBox="0 0 120 120" aria-hidden="true">${ring}</svg><div class="content"><span class="number">${fmt(sum)}</span></div></div>
       <div class="row"><span>Ritten</span><b class="number">${mine.length}</b></div><div class="row"><span>Gemiddeld vermogen</span><b class="number">${mine.length ? Math.round(mine.reduce((a, m) => a + m.avg * m.time, 0) / sum) + " <small>W</small>" : "–"}</b></div></section>
     <section class="card"><div class="card-head" style="align-items:center"><h2 class="label">Je FTP${guessed() ? ' <span class="caution">schatting</span>' : ""}</h2><button class="button small" data-pick="ftp">Test doen</button></div><div class="split"><span class="number headline">${settings.ftp} <small>W</small></span><div><span class="muted">Zone 2</span><br><span class="number">${Math.floor(settings.ftp * .55) + 1}–${Math.floor(settings.ftp * .75)} <small>W</small></span></div></div>
-      <div class="zonebars" role="img" aria-label="Je vermogenszones; je FTP ligt in zone 4">${[.55, .75, .9, 1.05, 1.2, 1.4].map((q, n) => `<div class="${n === 3 ? "now" : ""}" title="Zone ${n + 1}: ${n === 5 ? "boven " + Math.floor(settings.ftp * 1.2) : "tot " + Math.floor(settings.ftp * q)} W"><i style="height:${Math.round(q / 1.4 * 78)}px; background:var(--zone-${n + 1})"></i>Z${n + 1}</div>`).join("")}</div></section>
-    <section class="card"><div class="card-head" style="align-items:center"><h2 class="label">Laatste rit</h2>${last ? '<button class="button small" id="btnLast" aria-label="Laatste rit bekijken">Bekijken</button>' : ""}</div>${last ? `<div class="split"><span class="number headline">${last.avg} <small>W</small></span><div>${before ? `<span class="number">${last.avg === before.avg ? "Gelijk" : (last.avg > before.avg ? "+" : "−") + Math.abs(last.avg - before.avg) + " <small>W</small>"}</span><br><span class="muted">sinds vorige keer</span>` : `<span>${esc(last.name)}</span><br><span class="muted">${fmt(last.time)}</span>`}</div></div><div class="days">${chip(-1)}${chip(0)}${chip(1)}</div>` : '<p class="muted" style="margin:auto 0">Na je eerste rit zie je hier hoe het ging.</p>'}</section>`;
+      <div id="ftpRuler"></div></section>
+    <section class="card"><div class="card-head" style="align-items:center"><h2 class="label">Laatste rit</h2>${last ? '<button class="button small" id="btnLast" aria-label="Laatste rit bekijken">Bekijken</button>' : ""}</div>${last ? `<div class="split"><span class="number headline">${last.avg} <small>W</small></span><div>${before ? `<span class="number">${last.avg === before.avg ? "Gelijk" : (last.avg > before.avg ? "+" : "−") + Math.abs(last.avg - before.avg) + " <small>W</small>"}</span><br><span class="muted">sinds vorige keer</span>` : `<span>${esc(last.name)}</span><br><span class="muted">${fmt(last.time)}</span>`}</div></div><div id="lastRides"></div>` : '<p class="muted" style="margin:auto 0">Na je eerste rit zie je hier hoe het ging.</p>'}</section>`;
+  const edges = [0, .55, .75, .9, 1.05, 1.2, 1.4];
+  BikeCharts.ruler($("ftpRuler"), { label: "Je vermogenszones; zone 2 is omlijnd en je FTP ligt in zone 4", min: 0, max: settings.ftp * 1.4, value: settings.ftp, tag: "FTP", box: [settings.ftp * .55, settings.ftp * .75], color: zoneColor, height: w => .3 + .7 * w / settings.ftp / 1.4, names: [1, 2, 3, 4, 5, 6].map(n => ({ at: settings.ftp * (edges[n - 1] + edges[n]) / 2, text: "Z" + n, now: n === 4 })) });
+  if (last) BikeCharts.points($("lastRides"), { label: "Gemiddeld vermogen van je laatste ritten", items: all.slice(0, 6).reverse().map(m => ({ name: new Date(m.id).toLocaleDateString("nl-NL", { day: "numeric", month: "numeric" }).replace("-", "/"), value: m.avg })) });
   renderToday(all); renderNudge();
   if (last) $("btnLast").onclick = () => { histId = last.id; show("hist"); };
 }
@@ -1413,9 +1447,10 @@ let rideKey = ""; const drawRide = () => { rideKey = ""; };
 let gaugeKey = "";
 function drawGauge(pw, goal, onGoal) {
   const idle = pw === null || !goal, key = [pw, goal, onGoal].join(); if (key === gaugeKey) return; gaugeKey = key;
-  const pct = idle ? 50 : pw / goal * 100, g = $("gauge"), word = idle ? "" : onGoal || Math.abs(pct - 100) <= 5 ? "Op doel" : pct < 100 ? "Te licht" : "Te zwaar";
-  Charts.gauge(g, { label: "Vermogen", value: pct, text: pw ?? "–", unit: "W", min: 50, max: 150, note: `Doel ${goal || "–"} W`, zones: [{ to: 95, name: "Te licht", color: "var(--low)" }, { to: 105, name: "Op doel", color: "var(--good)" }, { to: Infinity, name: "Te zwaar", color: "var(--caution)" }] });
-  g.querySelector(".middle").innerHTML = `<span class="number"><span id="mPower">${pw ?? "–"}</span> <small>W</small></span><span class="label" style="color: var(--${{ "Te licht": "low", "Te zwaar": "caution" }[word] || "good"})">${word}</span><span class="muted">Doel <span id="mTarget">${goal || "–"}</span> W</span>`;
+  const pct = idle ? 50 : pw / goal * 100, g = $("gauge"), word = idle ? "" : onGoal || Math.abs(pct - 100) <= 5 ? "Op doel" : pct < 100 ? "Te licht" : "Te zwaar", tone = { "Te licht": "low", "Te zwaar": "caution" }[word] || "good";
+  BikeCharts.dial(g, { value: idle ? null : pct, min: 50, max: 150, from: 95, to: 105, color: `var(--${tone})`, off: word === "Op doel" ? 0 : (Math.abs(pct - 100) - 3) / 30 });
+  g.setAttribute("aria-label", `Vermogen: ${pw ?? "–"} W, ${word}. Doel ${goal || "–"} W`);
+  g.querySelector(".middle").innerHTML = `<span class="label" style="color: var(--${tone})">${word}</span><span class="number"><span id="mPower">${pw ?? "–"}</span> <small>W</small></span><span class="muted">Doel <span id="mTarget">${goal || "–"}</span> W</span>`;
 }
 /* Lijn in het hartslagvak: de laatste 4 minuten, ook vóór de start en tijdens pauze. In hartslagblokken toont hij je vermogen. */
 /* Hartslagzone 1 tot en met 5, of 0 als er geen zones bekend zijn. */
@@ -1460,7 +1495,7 @@ function render() {
   const goal = done ? 0 : plannedTarget(), off = pw !== null && goal ? pw / goal - 1 : null, riding = ride.status === "running" && off !== null;
   /* De kaart krijgt een groene rand op je doel: binnen 5% erin, pas buiten 8% er weer uit, zodat hij niet knippert. */
   const tile = $("mainTile"), onGoal = riding && Math.abs(off) <= (tile.classList.contains("on-target") ? .08 : .05);
-  drawGauge(pw, goal, onGoal); $("gauge").classList.toggle("idle", off === null);
+  drawGauge(pw, goal, onGoal); 
   const beats = heartNow(); if (ride.warned && beats) { ride.warned = false; say(""); }
   const byHeart = !!s?.heart && !done;
   $("gauge").toggleAttribute("hidden", byHeart); $("ring").toggleAttribute("hidden", !byHeart);
@@ -1468,12 +1503,11 @@ function render() {
   tile.classList.toggle("on-target", byHeart ? ride.status === "running" && beats >= s.hrMin && beats <= s.hrMax : onGoal);
   tile.classList.toggle("off-target", !tile.classList.contains("on-target") && (byHeart ? ride.status === "running" && !!beats : riding)); set("mUnit", byHeart ? "W" : "bpm");
   if (byHeart) {
-    /* De ring loopt van 50 slagen onder tot 25 slagen boven je zone. */
-    const from = s.hrMin - 50, deg = h => clamp((h - from) / (s.hrMax + 25 - from) * 360, 0, 360), R = $("ring");
-    const state = !beats ? "" : beats > s.hrMax ? "high" : beats >= s.hrMin ? "ok" : "low";
-    R.className = `ring ${state}`; R.style.setProperty("--value", beats ? (deg(beats) / 3.6).toFixed(1) : 0); R.style.setProperty("--color", state === "high" ? "var(--caution)" : hrZone(beats) ? `var(--zone-${hrZone(beats)})` : "var(--text)"); set("rHeart", beats ?? "–"); set("rZone", `${s.hrMin}–${s.hrMax}`);
+    /* De teller loopt tot 40 slagen onder en boven het midden van je zone en klopt mee met je hart. */
+    const R = $("ring"), half = (s.hrMax - s.hrMin) / 2, mid = s.hrMin + half, wide = half + 40, state = !beats ? "" : beats > s.hrMax ? "high" : beats >= s.hrMin ? "ok" : "low";
+    BikeCharts.dial(R, { value: beats || null, min: mid - wide, max: mid + wide, from: s.hrMin, to: s.hrMax, color: `var(--${{ high: "caution", low: "low" }[state] || "good"})`, off: !beats || state === "ok" ? 0 : .2 + (Math.abs(beats - mid) - half) / 25, beat: beats || 0 });
+    R.className = `dial ${state}`; set("rHeart", beats ?? "–"); set("rZone", `${s.hrMin}–${s.hrMax}`);
     set("rState", { "": "geen hartslag", high: "te hoog", ok: "in je zone", low: "nog te laag" }[state]);
-    const z = R.querySelector(".goalzone"); z.style.strokeDasharray = `${(deg(s.hrMax) - deg(s.hrMin)).toFixed(1)} 360`; z.style.strokeDashoffset = (-deg(s.hrMin)).toFixed(1);
   }
   set("lLeft", ride.free ? "Gefietst" : "Blok nog"); set("mLeft", ride.free ? fmt(ride.time) : s && !done ? fmt(Math.ceil(s.end - ride.pos)) : "–");
   $("mTotal").parentElement.hidden = ride.free || !!ride.test; set("mTotal", done ? "–" : fmt(Math.ceil(ride.total - ride.pos)));
